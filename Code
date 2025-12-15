@@ -1,0 +1,165 @@
+# =============================
+# 1. Imports
+# =============================
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from lightgbm import LGBMRegressor
+from sklearn.metrics import mean_squared_log_error
+import joblib
+
+# =============================
+# 2. Load Dataset
+# =============================
+df = pd.read_csv("House Price India.csv")
+
+print("Dataset Shape:", df.shape)
+print("Columns:", df.columns.tolist())
+print(df.head())
+
+# =============================
+# 3. Feature Selection
+# =============================
+# Numeric features
+num_features = [
+    "number of bedrooms",
+    "number of bathrooms",
+    "living area",
+    "lot area",
+    "number of floors",
+    "number of views",
+    "condition of the house",
+    "grade of the house",
+    "Area of the house(excluding basement)",
+    "Area of the basement",
+    "Built Year",
+    "Renovation Year",
+    "Number of schools nearby",
+    "Distance from the airport"
+]
+
+# Categorical features (just an example, adjust as needed)
+cat_features = [
+    "waterfront present",
+    "Postal Code"
+]
+
+# Define X and y
+X = df[num_features + cat_features]
+y = df["Price"]
+
+# =============================
+# 4. Preprocessor
+# =============================
+preprocessor = ColumnTransformer(
+    transformers=[
+        ("num", StandardScaler(), num_features),
+        ("cat", OneHotEncoder(handle_unknown="ignore"), cat_features)
+    ]
+)
+
+# =============================
+# 5. Train-Test Split
+# =============================
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# =============================
+# 6. Model + Pipeline
+# =============================
+model = LGBMRegressor(random_state=42)
+
+pipeline = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("model", model)
+])
+
+# Train pipeline
+pipeline.fit(X_train, y_train)
+
+# =============================
+# 7. Evaluation
+# =============================
+y_pred = pipeline.predict(X_test)
+rmsle = np.sqrt(mean_squared_log_error(y_test, np.maximum(0, y_pred)))
+
+print(f"✅ RMSLE: {rmsle:.4f}")
+print(f"💰 Example Predicted House Price: ₹ {y_pred[0]:,.2f}")
+
+# =============================
+# 8. Save Pipeline
+# =============================
+joblib.dump(pipeline, "house_price_pipeline.pkl")
+print("🎉 Saved full pipeline as house_price_pipeline.pkl")
+
+# =============================
+# app.py - Streamlit House Price Prediction
+# =============================
+
+import streamlit as st
+import pandas as pd
+import joblib
+
+# =============================
+# Load trained pipeline
+# =============================
+pipeline = joblib.load("house_price_pipeline.pkl")
+
+# =============================
+# Streamlit UI
+# =============================
+st.title("🏠 House Price Prediction App")
+st.write("Fill in the details below to get an estimated house price.")
+
+# Collect user input
+bedrooms = st.number_input("Number of Bedrooms", min_value=0, max_value=20, value=3)
+bathrooms = st.number_input("Number of Bathrooms", min_value=0, max_value=20, value=2)
+living_area = st.number_input("Living Area (sq ft)", min_value=0, max_value=10000, value=1500)
+lot_area = st.number_input("Lot Area (sq ft)", min_value=0, max_value=50000, value=2000)
+floors = st.number_input("Number of Floors", min_value=0, max_value=5, value=1)
+views = st.number_input("Number of Views", min_value=0, max_value=10, value=0)
+condition = st.number_input("Condition of the House (1-5)", min_value=1, max_value=5, value=3)
+grade = st.number_input("Grade of the House (1-13)", min_value=1, max_value=13, value=7)
+area_excl_basement = st.number_input("Area of the house (excluding basement)", min_value=0, max_value=10000, value=1400)
+basement_area = st.number_input("Area of the basement", min_value=0, max_value=5000, value=100)
+built_year = st.number_input("Built Year", min_value=1800, max_value=2050, value=2000)
+renov_year = st.number_input("Renovation Year", min_value=0, max_value=2050, value=0)
+schools_nearby = st.number_input("Number of schools nearby", min_value=0, max_value=20, value=3)
+distance_airport = st.number_input("Distance from the airport (km)", min_value=0, max_value=100, value=10)
+waterfront = st.selectbox("Waterfront Present", ["Yes", "No"])
+postal_code = st.text_input("Postal Code", "12345")
+
+# =============================
+# Prepare DataFrame
+# =============================
+input_data = {
+    "number of bedrooms": [bedrooms],
+    "number of bathrooms": [bathrooms],
+    "living area": [living_area],
+    "lot area": [lot_area],
+    "number of floors": [floors],
+    "number of views": [views],
+    "condition of the house": [condition],
+    "grade of the house": [grade],
+    "Area of the house(excluding basement)": [area_excl_basement],
+    "Area of the basement": [basement_area],
+    "Built Year": [built_year],
+    "Renovation Year": [renov_year],
+    "Number of schools nearby": [schools_nearby],
+    "Distance from the airport": [distance_airport],
+    "waterfront present": [waterfront],
+    "Postal Code": [postal_code]
+}
+
+df = pd.DataFrame(input_data)
+
+# =============================
+# Prediction
+# =============================
+if st.button("Predict Price"):
+    prediction = pipeline.predict(df)[0]
+    st.success(f"💰 Estimated House Price: ₹ {prediction:,.2f}")
